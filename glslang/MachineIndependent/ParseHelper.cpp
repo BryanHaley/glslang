@@ -4758,8 +4758,9 @@ void TParseContext::reservedErrorCheck(const TSourceLoc& loc, const TString& ide
     // "Identifiers starting with "gl_" are reserved for use by OpenGL, and may not be
     // declared in a shader; this results in a compile-time error."
     if (! symbolTable.atBuiltInLevel()) {
-        // The extension GL_EXT_conservative_depth allows us to declare "gl_FragDepth".
-        if (identifier == "gl_FragDepth" && extensionTurnedOn(E_GL_EXT_conservative_depth))
+        // The extensions GL_EXT_conservative_depth and GL_ARB_conservative_depth allow us to declare "gl_FragDepth".
+        if (identifier == "gl_FragDepth" &&
+            (extensionTurnedOn(E_GL_EXT_conservative_depth) || extensionTurnedOn(E_GL_ARB_conservative_depth)))
             return;
 
         if (builtInName(identifier) && !extensionTurnedOn(E_GL_EXT_spirv_intrinsics))
@@ -6500,7 +6501,8 @@ TSymbol* TParseContext::redeclareBuiltinVariable(const TSourceLoc& loc, const TS
     // Potentially redeclaring a built-in variable...
 
     if (ssoPre150 ||
-        (identifier == "gl_FragDepth"           && ((nonEsRedecls && version >= 420) || esRedecls)) ||
+        (identifier == "gl_FragDepth"           && ((nonEsRedecls && (version >= 420 ||
+                                                       extensionTurnedOn(E_GL_ARB_conservative_depth))) || esRedecls)) ||
         (identifier == "gl_FragCoord"           && ((nonEsRedecls && version >= 140) || esRedecls)) ||
          identifier == "gl_ClipDistance"                                                            ||
          identifier == "gl_CullDistance"                                                            ||
