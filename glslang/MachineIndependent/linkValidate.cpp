@@ -706,7 +706,19 @@ void TIntermediate::mergeTrees(TInfoSink& infoSink, TIntermediate& unit)
         return;
 
     if (treeRoot == nullptr) {
-        treeRoot = unit.treeRoot;
+        // Start from copies of the unit's globals and linker objects: the
+        // units merged in next go into these lists, and a unit can be linked
+        // into more than one program.
+        TIntermAggregate* root = new TIntermAggregate(EOpSequence);
+        root->setLoc(unit.treeRoot->getLoc());
+        root->getSequence() = unit.treeRoot->getAsAggregate()->getSequence();
+        if (TIntermAggregate* unitLinker = unit.findLinkerObjects()) {
+            TIntermAggregate* linker = new TIntermAggregate(EOpLinkerObjects);
+            linker->setLoc(unitLinker->getLoc());
+            linker->getSequence() = unitLinker->getSequence();
+            root->getSequence().back() = linker;
+        }
+        treeRoot = root;
         return;
     }
 
