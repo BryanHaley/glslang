@@ -1212,8 +1212,14 @@ void TIntermediate::mergeImplicitArraySizes(TType& type, const TType& unitType)
     if (! type.isStruct() || ! unitType.isStruct() || type.getStruct()->size() != unitType.getStruct()->size())
         return;
 
-    for (int i = 0; i < (int)type.getStruct()->size(); ++i)
+    for (int i = 0; i < (int)type.getStruct()->size(); ++i) {
+        // MGL: a buffer block's runtime-sized last member takes no size from
+        // another shader, so a sized one there is a mismatch
+        if (type.getBasicType() == EbtBlock && type.getQualifier().storage == EvqBuffer &&
+            i == (int)type.getStruct()->size() - 1 && (*type.getStruct())[i].type->isUnsizedArray())
+            continue;
         mergeImplicitArraySizes(*(*type.getStruct())[i].type, *(*unitType.getStruct())[i].type);
+    }
 }
 
 //
@@ -1266,7 +1272,24 @@ void TIntermediate::mergeErrorCheck(TInfoSink& infoSink, const TIntermSymbol& sy
 
         int lpidx = -1;
         int rpidx = -1;
-        if (!symbol.getType().sameElementType(unitSymbol.getType(), &lpidx, &rpidx)) {
+        // MGL: each stage's built-in gl_PerVertex has its own members (the NV
+        // ones differ by stage), so only the members both stages have must match
+        bool perVertex = crossStage && symbol.getType().getBasicType() == EbtBlock &&
+                         symbol.getType().getTypeName() == "gl_PerVertex";
+        if (perVertex) {
+            const TTypeList &ls = *symbol.getType().getStruct();
+            const TTypeList &rs = *unitSymbol.getType().getStruct();
+            for (size_t li = 0; li < ls.size() && lpidx < 0; li++)
+                for (size_t ri = 0; ri < rs.size(); ri++)
+                    if (ls[li].type->getFieldName() == rs[ri].type->getFieldName()) {
+                        if (*ls[li].type != *rs[ri].type) {
+                            lpidx = (int)li;
+                            rpidx = (int)ri;
+                        }
+                        break;
+                    }
+        }
+        if (perVertex ? lpidx >= 0 : !symbol.getType().sameElementType(unitSymbol.getType(), &lpidx, &rpidx)) {
             if (lpidx >= 0 && rpidx >= 0) {
                 error(infoSink, "Member names and types must match:", unitStage);
                 infoSink.info << "    Block: " << symbol.getType().getTypeName() << "\n";
